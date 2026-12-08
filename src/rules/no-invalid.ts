@@ -5,7 +5,7 @@ import { getStaticYAMLValue } from "yaml-eslint-parser";
 import type { AST as TOML } from "toml-eslint-parser";
 import { getStaticTOMLValue } from "toml-eslint-parser";
 import { createRule } from "../utils/index.ts";
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 import path from "path";
 import type { PathData } from "../utils/ast/index.ts";
 import {
@@ -33,13 +33,22 @@ const CATALOG_URL = "https://www.schemastore.org/api/json/catalog.json";
  */
 const SCHEMA_NONE = Symbol("$schema=none");
 
+const fileMatchers = new Map<string, Minimatch>();
+
 /**
  * Checks if match file
  */
 function matchFile(filename: string, fileMatch: string[]) {
   return (
     fileMatch.includes(path.basename(filename)) ||
-    fileMatch.some((fm) => minimatch(filename, fm, { dot: true }))
+    fileMatch.some((fm) => {
+      let matcher = fileMatchers.get(fm);
+      if (!matcher) {
+        matcher = new Minimatch(fm, { dot: true });
+        fileMatchers.set(fm, matcher);
+      }
+      return matcher.match(filename);
+    })
   );
 }
 
