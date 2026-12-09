@@ -33,22 +33,20 @@ const CATALOG_URL = "https://www.schemastore.org/api/json/catalog.json";
  */
 const SCHEMA_NONE = Symbol("$schema=none");
 
-const fileMatchers = new Map<string, Minimatch>();
+const fileMatchers = new WeakMap<string[], Minimatch[]>();
 
 /**
  * Checks if match file
  */
 function matchFile(filename: string, fileMatch: string[]) {
+  let matchers = fileMatchers.get(fileMatch);
+  if (!matchers) {
+    matchers = fileMatch.map((fm) => new Minimatch(fm, { dot: true }));
+    fileMatchers.set(fileMatch, matchers);
+  }
   return (
     fileMatch.includes(path.basename(filename)) ||
-    fileMatch.some((fm) => {
-      let matcher = fileMatchers.get(fm);
-      if (!matcher) {
-        matcher = new Minimatch(fm, { dot: true });
-        fileMatchers.set(fm, matcher);
-      }
-      return matcher.match(filename);
-    })
+    matchers.some((matcher) => matcher.match(filename))
   );
 }
 
