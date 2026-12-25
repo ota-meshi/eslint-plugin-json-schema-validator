@@ -1,6 +1,5 @@
 import debugBuilder from "debug";
 import fs from "fs";
-import { draft7 as migrateToDraft7 } from "json-schema-migrate-x";
 import path from "path";
 
 import type { RuleContext } from "../types.ts";
@@ -21,11 +20,14 @@ export function loadSchema(
   schemaPath: string,
   context: RuleContext,
 ): null | SchemaObject {
-  return loadJsonInternal(schemaPath, context, (schema_) => {
-    const schema = schema_ as SchemaObject;
-    migrateToDraft7(schema);
-    return schema;
-  });
+  // Do not migrate the schema to draft-07 here. `migrateToDraft7()` assumes
+  // draft-04 semantics and drops numeric `exclusiveMinimum`/`exclusiveMaximum`.
+  // The validator factory migrates a schema only when it fails to compile.
+  return loadJsonInternal(
+    schemaPath,
+    context,
+    (schema) => schema as SchemaObject,
+  );
 }
 /**
  * Load json data
