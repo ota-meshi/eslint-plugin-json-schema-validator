@@ -1,0 +1,13 @@
+{
+    "options": [
+        {
+            "useSchemastoreCatalog": false,
+            "schemas": [
+                {
+                    "fileMatch": ["**/*.json"],
+                    "schema": "tests/fixtures/rules/no-invalid/invalid/d4-ref-child-exclusive/schema.json"
+                }
+            ]
+        }
+    ]
+}
