@@ -1,0 +1,23 @@
+[
+    {
+        "message": "\"a\" must be > 0.",
+        "line": 2,
+        "column": 3,
+        "endLine": 2,
+        "endColumn": 6
+    },
+    {
+        "message": "\"b\" must be < 10.",
+        "line": 2,
+        "column": 11,
+        "endLine": 2,
+        "endColumn": 14
+    },
+    {
+        "message": "\"c\" must be >= 1.",
+        "line": 2,
+        "column": 20,
+        "endLine": 2,
+        "endColumn": 23
+    }
+]

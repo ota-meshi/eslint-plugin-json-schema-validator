@@ -23,10 +23,56 @@ export function loadSchema(
 ): null | SchemaObject {
   return loadJsonInternal(schemaPath, context, (schema_) => {
     const schema = schema_ as SchemaObject;
-    migrateToDraft7(schema);
+    // `migrateToDraft7()` assumes draft-04 semantics: it drops numeric
+    // `exclusiveMinimum`/`exclusiveMaximum` of draft-06+ schemas. Only migrate
+    // schemas that actually use draft-04 constructs.
+    if (usesDraft4Syntax(schema)) {
+      migrateToDraft7(schema);
+    }
     return schema;
   });
 }
+
+const DRAFT4_META_SCHEMA = /^https?:\/\/json-schema\.org\/draft-04\/schema/u;
+/** Keywords whose values are data, not sub-schemas. */
+const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples"]);
+
+/**
+ * Checks whether the given schema uses draft-04 only syntax:
+ * the draft-04 `$schema`, boolean `exclusiveMinimum`/`exclusiveMaximum`,
+ * or the legacy `id` keyword.
+ */
+function usesDraft4Syntax(schema: unknown): boolean {
+  if (typeof schema !== "object" || schema == null) return false;
+  if (
+    typeof (schema as SchemaObject).$schema === "string" &&
+    DRAFT4_META_SCHEMA.test((schema as SchemaObject).$schema as string)
+  ) {
+    return true;
+  }
+  return hasLegacyKeyword(schema);
+}
+
+/** Walk the schema looking for boolean exclusive bounds or a string `id`. */
+function hasLegacyKeyword(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some(hasLegacyKeyword);
+  }
+  if (typeof node !== "object" || node == null) return false;
+  for (const [key, value] of Object.entries(node)) {
+    if (DATA_KEYWORDS.has(key)) continue;
+    if (
+      (key === "exclusiveMinimum" || key === "exclusiveMaximum") &&
+      typeof value === "boolean"
+    ) {
+      return true;
+    }
+    if (key === "id" && typeof value === "string") return true;
+    if (hasLegacyKeyword(value)) return true;
+  }
+  return false;
+}
+
 /**
  * Load json data
  */
