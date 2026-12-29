@@ -1,0 +1,9 @@
+[
+    {
+        "message": "\"args\" must contain at least 0 and no more than 1 valid item(s).",
+        "line": 4,
+        "column": 5,
+        "endLine": 4,
+        "endColumn": 11
+    }
+]

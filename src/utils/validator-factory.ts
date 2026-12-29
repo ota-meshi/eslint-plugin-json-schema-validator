@@ -10,8 +10,10 @@ import type {
 } from "./ajv.ts";
 import Ajv from "./ajv.ts";
 import { reduceErrors } from "./reduce-errors.ts";
-import { loadSchema } from "./schema.ts";
+import { isDraft2019, isModernDraft, loadSchema } from "./schema.ts";
 import addFormats from "ajv-formats";
+import Ajv2019 from "ajv/dist/2019.js";
+import Ajv2020 from "ajv/dist/2020.js";
 import v6Schema from "ajv/lib/refs/json-schema-draft-06.json" with { type: "json" };
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
@@ -50,6 +52,41 @@ ajv.addMetaSchema(v6Schema);
 // `uri`, `date-time`) is validated.
 addFormats(ajv);
 
+type AjvInstance = typeof ajv;
+
+/**
+ * Create an Ajv instance for draft 2019-09 or 2020-12.
+ */
+function createModernAjv(
+  ajvClass: typeof Ajv2019 | typeof Ajv2020,
+): AjvInstance {
+  const instance = new ajvClass({
+    allErrors: true,
+    verbose: true,
+    validateSchema: false,
+    logger: false,
+    strict: false,
+    code: {
+      regExp: lazyRegExpEngine,
+    },
+  });
+  addFormats(instance);
+  return instance as unknown as AjvInstance;
+}
+
+const ajv2019 = createModernAjv(Ajv2019);
+const ajv2020 = createModernAjv(Ajv2020);
+
+/**
+ * Select the Ajv instance matching the draft declared by the schema.
+ */
+function getAjv(schema: SchemaObject): AjvInstance {
+  if (!isModernDraft(schema)) {
+    return ajv;
+  }
+  return isDraft2019(schema) ? ajv2019 : ajv2020;
+}
+
 /** @see https://github.com/ajv-validator/ajv/blob/e816cd24b60068b3937dc7143beeab3fe6612391/lib/compile/util.ts#L59 */
 function unescapeFragment(str: string): string {
   return unescapeJsonPointer(decodeURIComponent(str));
@@ -87,6 +124,7 @@ function schemaToValidator(
   let validateSchema: ValidateFunction;
 
   let schemaObject = schema;
+  const ajv = getAjv(schema);
   while (true) {
     try {
       if (
@@ -109,7 +147,7 @@ function schemaToValidator(
         migrateToDraft7(schemaObject);
         continue;
       }
-      if (resolveError(e, schemaPath, schemaObject, context)) {
+      if (resolveError(e, schemaPath, schemaObject, context, ajv)) {
         continue;
       }
       // eslint-disable-next-line no-console -- log
@@ -154,6 +192,7 @@ function resolveError(
   baseSchemaPath: string,
   baseSchema: SchemaObject,
   context: RuleContext,
+  ajv: AjvInstance,
 ): boolean {
   if (error.missingRef) {
     let schemaPath = "";
@@ -192,7 +231,7 @@ function resolveError(
           try {
             ajv.addSchema(refSchema, schemaId);
           } catch (e) {
-            if (resolveError(e, schemaPath, refSchema, context)) {
+            if (resolveError(e, schemaPath, refSchema, context, ajv)) {
               continue;
             }
             throw e;
