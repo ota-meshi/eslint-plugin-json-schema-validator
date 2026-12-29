@@ -15,6 +15,28 @@ const RELOADING = new Set<string>();
 const MEMORY_CACHE = new Map<string, { data: unknown; timestamp: number }>();
 
 /**
+ * Whether the schema declares JSON Schema draft 2019-09 or 2020-12.
+ */
+export function isModernDraft(schema: unknown): boolean {
+  const dialect = (schema as SchemaObject | null)?.$schema;
+  return (
+    typeof dialect === "string" &&
+    /json-schema\.org\/draft\/(?:2019-09|2020-12)\/schema#?$/u.test(dialect)
+  );
+}
+
+/**
+ * Whether the schema declares JSON Schema draft 2019-09.
+ */
+export function isDraft2019(schema: unknown): boolean {
+  const dialect = (schema as SchemaObject | null)?.$schema;
+  return (
+    typeof dialect === "string" &&
+    /json-schema\.org\/draft\/2019-09\/schema#?$/u.test(dialect)
+  );
+}
+
+/**
  * Load schema data
  */
 export function loadSchema(
@@ -23,7 +45,11 @@ export function loadSchema(
 ): null | SchemaObject {
   return loadJsonInternal(schemaPath, context, (schema_) => {
     const schema = schema_ as SchemaObject;
-    migrateToDraft7(schema);
+    // Draft 2019-09 and 2020-12 schemas are compiled with Ajv's matching class,
+    // so keep keywords such as `minContains` that have no draft-07 equivalent.
+    if (!isModernDraft(schema)) {
+      migrateToDraft7(schema);
+    }
     return schema;
   });
 }
