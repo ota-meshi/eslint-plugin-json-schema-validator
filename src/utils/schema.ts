@@ -23,10 +23,85 @@ export function loadSchema(
 ): null | SchemaObject {
   return loadJsonInternal(schemaPath, context, (schema_) => {
     const schema = schema_ as SchemaObject;
-    migrateToDraft7(schema);
+    // `migrateToDraft7()` assumes draft-04 semantics: it drops numeric
+    // `exclusiveMinimum`/`exclusiveMaximum` of draft-06+ schemas. Only migrate
+    // schemas that actually use draft-04 constructs.
+    if (usesDraft4Syntax(schema)) {
+      migrateToDraft7(schema);
+    }
     return schema;
   });
 }
+
+const DRAFT4_META_SCHEMA = /^https?:\/\/json-schema\.org\/draft-04\/schema/u;
+/** Keywords whose values are data, not sub-schemas. */
+const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples"]);
+/**
+ * Keywords whose values map names (property names, definition names, ...) to
+ * sub-schemas. The names are not keywords, so they must not be checked.
+ */
+const SCHEMA_MAP_KEYWORDS = new Set([
+  "properties",
+  "patternProperties",
+  "definitions",
+  "$defs",
+  "dependencies",
+  "dependentSchemas",
+]);
+
+/**
+ * Checks whether the given schema uses draft-04 only syntax:
+ * the draft-04 `$schema`, boolean `exclusiveMinimum`/`exclusiveMaximum`,
+ * or the legacy `id` keyword.
+ */
+function usesDraft4Syntax(schema: unknown): boolean {
+  if (typeof schema !== "object" || schema == null) return false;
+  if (
+    typeof (schema as SchemaObject).$schema === "string" &&
+    DRAFT4_META_SCHEMA.test((schema as SchemaObject).$schema as string)
+  ) {
+    return true;
+  }
+  return hasLegacyKeyword(schema);
+}
+
+/**
+ * Walk a schema (or an array of schemas) looking for boolean exclusive bounds
+ * or a string `id`.
+ */
+function hasLegacyKeyword(schema: unknown): boolean {
+  if (Array.isArray(schema)) {
+    return schema.some(hasLegacyKeyword);
+  }
+  if (typeof schema !== "object" || schema == null) return false;
+  for (const [key, value] of Object.entries(schema)) {
+    if (DATA_KEYWORDS.has(key)) continue;
+    if (isLegacyKeyword(key, value)) return true;
+    if (SCHEMA_MAP_KEYWORDS.has(key)) {
+      if (schemaMapHasLegacyKeyword(value)) return true;
+      continue;
+    }
+    if (hasLegacyKeyword(value)) return true;
+  }
+  return false;
+}
+
+/** Checks whether a keyword of a schema object only exists in draft-04. */
+function isLegacyKeyword(key: string, value: unknown): boolean {
+  if (key === "exclusiveMinimum" || key === "exclusiveMaximum") {
+    return typeof value === "boolean";
+  }
+  return key === "id" && typeof value === "string";
+}
+
+/** Walk every sub-schema of a schema map, whatever its name. */
+function schemaMapHasLegacyKeyword(map: unknown): boolean {
+  if (typeof map !== "object" || map == null || Array.isArray(map)) {
+    return false;
+  }
+  return Object.values(map).some(hasLegacyKeyword);
+}
+
 /**
  * Load json data
  */

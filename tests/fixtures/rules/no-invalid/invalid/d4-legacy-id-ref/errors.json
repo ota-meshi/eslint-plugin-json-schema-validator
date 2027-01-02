@@ -1,0 +1,9 @@
+[
+    {
+        "message": "\"a\" must be number.",
+        "line": 2,
+        "column": 3,
+        "endLine": 2,
+        "endColumn": 6
+    }
+]
