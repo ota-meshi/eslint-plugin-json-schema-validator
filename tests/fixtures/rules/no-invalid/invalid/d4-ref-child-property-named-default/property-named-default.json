@@ -1,0 +1,6 @@
+{
+    "type": "object",
+    "properties": {
+        "default": { "type": "number", "minimum": 0, "exclusiveMinimum": true }
+    }
+}

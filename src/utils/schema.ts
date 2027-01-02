@@ -36,6 +36,18 @@ export function loadSchema(
 const DRAFT4_META_SCHEMA = /^https?:\/\/json-schema\.org\/draft-04\/schema/u;
 /** Keywords whose values are data, not sub-schemas. */
 const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples"]);
+/**
+ * Keywords whose values map names (property names, definition names, ...) to
+ * sub-schemas. The names are not keywords, so they must not be checked.
+ */
+const SCHEMA_MAP_KEYWORDS = new Set([
+  "properties",
+  "patternProperties",
+  "definitions",
+  "$defs",
+  "dependencies",
+  "dependentSchemas",
+]);
 
 /**
  * Checks whether the given schema uses draft-04 only syntax:
@@ -53,24 +65,41 @@ function usesDraft4Syntax(schema: unknown): boolean {
   return hasLegacyKeyword(schema);
 }
 
-/** Walk the schema looking for boolean exclusive bounds or a string `id`. */
-function hasLegacyKeyword(node: unknown): boolean {
-  if (Array.isArray(node)) {
-    return node.some(hasLegacyKeyword);
+/**
+ * Walk a schema (or an array of schemas) looking for boolean exclusive bounds
+ * or a string `id`.
+ */
+function hasLegacyKeyword(schema: unknown): boolean {
+  if (Array.isArray(schema)) {
+    return schema.some(hasLegacyKeyword);
   }
-  if (typeof node !== "object" || node == null) return false;
-  for (const [key, value] of Object.entries(node)) {
+  if (typeof schema !== "object" || schema == null) return false;
+  for (const [key, value] of Object.entries(schema)) {
     if (DATA_KEYWORDS.has(key)) continue;
-    if (
-      (key === "exclusiveMinimum" || key === "exclusiveMaximum") &&
-      typeof value === "boolean"
-    ) {
-      return true;
+    if (isLegacyKeyword(key, value)) return true;
+    if (SCHEMA_MAP_KEYWORDS.has(key)) {
+      if (schemaMapHasLegacyKeyword(value)) return true;
+      continue;
     }
-    if (key === "id" && typeof value === "string") return true;
     if (hasLegacyKeyword(value)) return true;
   }
   return false;
+}
+
+/** Checks whether a keyword of a schema object only exists in draft-04. */
+function isLegacyKeyword(key: string, value: unknown): boolean {
+  if (key === "exclusiveMinimum" || key === "exclusiveMaximum") {
+    return typeof value === "boolean";
+  }
+  return key === "id" && typeof value === "string";
+}
+
+/** Walk every sub-schema of a schema map, whatever its name. */
+function schemaMapHasLegacyKeyword(map: unknown): boolean {
+  if (typeof map !== "object" || map == null || Array.isArray(map)) {
+    return false;
+  }
+  return Object.values(map).some(hasLegacyKeyword);
 }
 
 /**
